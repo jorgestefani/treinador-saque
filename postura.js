@@ -33,7 +33,7 @@
     '<details id="poOpc" style="margin-top:6px"><summary class="peq" style="color:#eef5f1">⚙️ Opções: <span id="poOpcResumo"></span></summary>' +
     '<div class="lado" style="margin-top:6px">' +
     '<label>Você é<br><select id="poMao"><option value="d">Destro</option><option value="e">Canhoto</option></select></label>' +
-    '<label>Guiado<br><select id="poProg"><option value="viks">Do zero (VIKSTENNIS)</option><option value="classico">Posições clássicas</option></select></label>' +
+    '<label>Guiado<br><select id="poProg"><option value="cinco">5 dicas (vídeo padrão)</option><option value="viks">Do zero (VIKSTENNIS)</option><option value="classico">Posições clássicas</option></select></label>' +
     '<label>Análise<br><select id="poNivel"><option value="ini">Iniciante: sem agachar</option><option value="av">Avançado: joelhos e impulso</option></select></label>' +
     '<label>Câmera<br><select id="poCam"><option value="environment">Traseira (melhor)</option><option value="user">Frontal (você se vê)</option><option value="pc">Do computador (Mac)</option></select></label></div></details>' +
     '<div class="lado"><button id="poGuiado" class="bt verde">🧭 Guiado</button><button id="poTentar" class="bt verde">🎾 Tentativa</button></div>' +
@@ -73,12 +73,13 @@
   if (PC && !cfg.post.camEscolhida) cfg.post.cam = 'pc';
   $('poMao').value = cfg.post.mao; $('poCam').value = cfg.post.cam;
   function resumoOpc() { var t = function (id) { var s = $(id); return s.options[s.selectedIndex] ? s.options[s.selectedIndex].text.split(/[ :(]/)[0] : ''; };
-    $('poOpcResumo').textContent = [t('poMao'), $('poProg').value === 'viks' ? 'VIKSTENNIS' : 'Clássico', t('poNivel'), 'câmera ' + t('poCam').toLowerCase()].join(' · '); }
+    $('poOpcResumo').textContent = [t('poMao'), ({ cinco: '5 dicas', viks: 'VIKSTENNIS', classico: 'Clássico' })[$('poProg').value] || '5 dicas', t('poNivel'), 'câmera ' + t('poCam').toLowerCase()].join(' · '); }
   ['poMao', 'poProg', 'poNivel', 'poCam'].forEach(function (id) { $(id).addEventListener('change', resumoOpc); });
   if (window.Empunhadura) { $('poEmpC').innerHTML = Empunhadura.cartao('continental', '<button class="bt cinza" id="poTodasEmp" style="padding:9px;font-size:15px">Ver todas as empunhaduras</button>');
     $('poEmp').addEventListener('toggle', function () { Empunhadura.desenharTodos($('poEmp')); }); $('poTodasEmp').onclick = Empunhadura.abrirTodas; }
   $('poMao').onchange = function () { cfg.post.mao = this.value; salvar(); };
-  cfg.post.prog = cfg.post.prog || 'viks'; cfg.post.nivel = cfg.post.nivel || 'ini';
+  if (!cfg.post.prog5) { cfg.post.prog = 'cinco'; cfg.post.prog5 = true; salvar(); }     // 30/11/2026: as 5 dicas viram o padrão
+  cfg.post.prog = cfg.post.prog || 'cinco'; cfg.post.nivel = cfg.post.nivel || 'ini';
   $('poProg').value = cfg.post.prog; $('poNivel').value = cfg.post.nivel; resumoOpc();
   $('poProg').onchange = function () { cfg.post.prog = this.value; salvar(); if (modo === 'guiado') comecarGuia(); };
   $('poNivel').onchange = function () { cfg.post.nivel = this.value; salvar(); };
@@ -103,9 +104,15 @@
     if (telao) { var H = largo ? Math.min(innerHeight - 24, 0.62 * innerWidth * vh / vw) : Math.min(innerHeight * 0.55, (innerWidth - 24) * vh / vw); pal.height = H + 'px'; pal.width = (H * vw / vh) + 'px'; pal.margin = '0'; pal.flex = 'none'; }
     else { pal.height = 'auto'; pal.width = 'min(100%, ' + (72 * vw / vh).toFixed(2) + 'vh)'; pal.margin = '0 auto'; pal.flex = ''; }
   }
+  // ✕ sempre visível no canto (no iPhone o "Sair do telão" ficava cortado): sai do telão e para a câmera
+  var xFechar = document.createElement('button'); xFechar.id = 'poX'; xFechar.textContent = '✕'; xFechar.setAttribute('aria-label', 'Fechar e parar');
+  xFechar.style.cssText = 'display:none;position:fixed;top:max(10px, env(safe-area-inset-top));right:10px;z-index:60;width:54px;height:54px;border-radius:50%;border:2px solid #fff;background:rgba(185,28,28,.92);color:#fff;font-size:28px;font-weight:700;line-height:1;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.5)';
+  document.body.appendChild(xFechar);
+  function mostrarX() { xFechar.style.display = (telao || ativo) ? '' : 'none'; }
+  xFechar.onclick = function () { try { fecharTentativa(true); } catch (e) {} parar(); if (telao) mudarTelao(false); estado('Parado.'); mostrarX(); };
   function mudarTelao(on) {
     telao = on; sec.classList.toggle('telao', on); document.body.classList.toggle('telao', on);
-    $('poSairTelao').style.display = on ? '' : 'none'; ajustarPalco();
+    $('poSairTelao').style.display = on ? '' : 'none'; ajustarPalco(); mostrarX();
     try { if (on && document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(function () {}); 
           if (!on && document.fullscreenElement) document.exitFullscreen().catch(function () {}); } catch (e) {}
   }
@@ -160,7 +167,17 @@
       var pF = im[B.pe], pT = im[R.pe], chao = Math.max(im[29].y, im[30].y), pxm = (chao - im[0].y) / (0.92 * alt());
       if (pxm > 5 && Math.abs(pF.x - pT.x) > 0.15 * pxm) frente = (c2.x - a2.x) * Math.sign(pF.x - pT.x) / pxm;
     }
+    // final em X: posição dos dois punhos no eixo dos ombros (+ = lado do braço da bola) e na altura (0 = ombros, 1 = quadril)
+    var xis = null;
+    if (im && im[R.om].v > 0.5 && im[B.om].v > 0.5) {
+      var oR = im[R.om], oB = im[B.om], ax = oB.x - oR.x, ay = oB.y - oR.y, L2 = Math.hypot(ax, ay) || 1, cx = (oR.x + oB.x) / 2, cy = (oR.y + oB.y) / 2;
+      var qy = (im[23].y + im[24].y) / 2, tron = Math.max(1, qy - cy);
+      var pos = function (q) { return { s: ((q.x - cx) * ax + (q.y - cy) * ay) / (L2 * L2), a: (q.y - cy) / tron }; };
+      var p1 = pos(im[15]), p2 = pos(im[16]), baixo = p1.a >= p2.a ? p1 : p2, alto2 = p1.a >= p2.a ? p2 : p1;
+      xis = { baixo: baixo, alto: alto2 };
+    }
     return {
+      xis: xis,
       bolaCot2: cot2, frente: frente,
       joelho: 180 - Math.min(joelhoF, joelhoT),                      // quanto dobrou (0 = esticado)
       bolaCot: Math.max(angulo(omB, coB, puB), cot2 || 0),            // 180 = braço da bola esticado (o melhor entre 3D e 2D)
@@ -220,6 +237,7 @@
         fluxo = await navigator.mediaDevices.getUserMedia({ video: vc, audio: false });
         video.srcObject = fluxo; video.style.transform = cfg.post.cam === 'user' || cfg.post.cam === 'pc' ? 'scaleX(-1)' : ''; tela.style.transform = video.style.transform;
       } else video.style.transform = tela.style.transform = '';
+      xFechar.style.display = '';
       $('poPalco').style.display = ''; $('poParar').style.display = '';
       await video.play().catch(function () {});
       await new Promise(function (ok) { if (video.videoWidth) ok(); else video.onloadedmetadata = ok; });
@@ -245,7 +263,7 @@
     if (fluxo) { fluxo.getTracks().forEach(function (t) { t.stop(); }); fluxo = null; }
     try { video.pause(); } catch (e) {}
     if (video.srcObject) video.srcObject = null;
-    $('poParar').style.display = 'none'; grande('');
+    $('poParar').style.display = 'none'; grande(''); if (typeof mostrarX === 'function') mostrarX();
     if (window.speechSynthesis) speechSynthesis.cancel();
   }
   /* pouca luz (câmera do Mac, quarto escuro): mede o brilho e, se estiver escuro, clareia a imagem que vai para o reconhecimento */
@@ -415,21 +433,24 @@
   /* posição em relação ao celular: o peito sempre virado para ele (a câmera vê os dois braços).
      De frente: o celular faz o papel da rede. De lado: a rede fica à esquerda do destro (à direita do canhoto). */
   var VISTA = { quadro: 'frente', cotovelo: 'frente', esticar: 'frente', lado: 'lado', peso: 'lado', braco: 'lado', trofeu: 'lado', joelhos: 'lado', ombro: 'lado', contato: 'lado',
-    deLado: 'lado', esticarLado: 'lado', pronacao: 'lado', trofeuArco: 'lado', quadrilCot: 'lado', toss: 'lado' };
+    deLado: 'lado', esticarLado: 'lado', pronacao: 'lado', trofeuArco: 'lado', quadrilCot: 'lado', toss: 'lado',
+    chapeu: 'frente', trofeuPro: 'lado', ladoErrado: 'lado', contatoPro: 'lado', direita: 'frente', xis: 'costas' };
   function ladoRede() { return cfg.post.mao === 'e' ? 'direito' : 'esquerdo'; }
   function peFrente() { return cfg.post.mao === 'e' ? 'direito' : 'esquerdo'; }
   function peTras() { return cfg.post.mao === 'e' ? 'esquerdo' : 'direito'; }
   function celFala(v) {
+    if (v === 'costas') return 'Em relação ao celular: agora fique de costas para ele, como se o celular estivesse atrás de você, na linha de fundo, filmando o seu saque. A rede fica à sua frente.';
     if (v === 'frente') return 'Em relação ao celular: fique de frente para ele, com o peito e os pés apontando para o celular, como se a rede estivesse ali.';
     var pf = peFrente(), pt = peTras(), dir = function (x) { return x === 'direito' ? 'direita' : 'esquerda'; };
     return 'Em relação ao celular: agora a rede fica do seu lado ' + ladoRede() + '. Vire o pé ' + pf + ' para a ' + dir(pf) + ', apontando para a rede, e afaste o pé ' + pt + ' para a ' + dir(pt) + ', paralelo à linha de fundo. O peito continua virado para o celular.';
   }
-  function celCurto(v) { return v === 'frente' ? '📱 <b>De frente para o celular</b>: peito e pés apontando para ele (o celular faz o papel da rede).' : '📱 <b>Peito para o celular</b>, rede do seu lado ' + ladoRede() + ': pé ' + peFrente() + ' apontando para ela, pé ' + peTras() + ' atrás.'; }
+  function celCurto(v) { if (v === 'costas') return '📱 <b>De costas para o celular</b>: ele fica atrás de você, como quem filma da linha de fundo (como no vídeo).'; return v === 'frente' ? '📱 <b>De frente para o celular</b>: peito e pés apontando para ele (o celular faz o papel da rede).' : '📱 <b>Peito para o celular</b>, rede do seu lado ' + ladoRede() + ': pé ' + peFrente() + ' apontando para ela, pé ' + peTras() + ' atrás.'; }
   // onde a pessoa está na imagem: distância, lado e giro. grave = atrapalha a medida (vale em todos os passos)
   function enquadrar(imp, w, P) {
     if (!imp) return { ok: false, grave: true, cue: naoVejo() };
     var W = proc.width, H = proc.height, vis = function (i) { return imp[i].v > 0.5; };
-    var cabeca = vis(0) && imp[0].y > 0.02 * H, pes = [27, 28, 29, 30].every(function (i) { return vis(i) && imp[i].y < 0.97 * H; });
+    var costas = P && VISTA[P.id] === 'costas';
+    var cabeca = (vis(0) || (costas && (vis(7) || vis(8) || (vis(11) && vis(12))))) && Math.min(imp[0].y, imp[11].y) > 0.02 * H, pes = [27, 28, 29, 30].every(function (i) { return vis(i) && imp[i].y < 0.97 * H; });
     if (!pes && !cabeca) return { ok: false, grave: true, cue: { s: '⬇', t: 'Dê uns três passos para trás, para longe do celular', m: 'não vejo a cabeça nem os pés' } };
     if (!pes) return { ok: false, grave: true, cue: { s: '⬇', t: 'Dê dois passos para trás: seus pés estão fora da imagem' } };
     if (!cabeca) return { ok: false, grave: true, cue: { s: '⬇', t: 'Dê dois passos para trás: sua cabeça está fora da imagem' } };
@@ -456,7 +477,13 @@
     esticarLado: 'De lado, estique o braço para cima, gire a mão e volte. Algumas vezes.',
     pronacao: 'Estique o braço e gire a mão: cordas para o alvo e continue girando até o polegar apontar para baixo. Algumas vezes.',
     trofeuArco: 'Troféu, como quem puxa um arco: cotovelo dobrado na altura do ombro e o braço da bola no alto.',
-    quadrilCot: 'Do troféu, leve o quadril para a frente e suba o cotovelo, enquanto o braço da bola desce.' };
+    quadrilCot: 'Do troféu, leve o quadril para a frente e suba o cotovelo, enquanto o braço da bola desce.',
+    chapeu: 'Do cotovelo alto, passe a raquete num círculo por cima da cabeça, como quem derruba um chapéu à frente da testa. Algumas vezes.',
+    trofeuPro: 'Troféu: braço da bola apontando para o céu, ombro da bola mais alto, cotovelo da raquete dobrado.',
+    ladoErrado: 'Suba a raquete com as cordas viradas para baixo e vire a mão só no último instante. Algumas vezes.',
+    contatoPro: 'Contato: braço da raquete esticado no alto, ombro da raquete mais alto, braço da bola descendo.',
+    direita: 'Do contato no alto, balance para o lado, não para o alvo, e deixe o braço descer. Algumas vezes.',
+    xis: 'Termine com os braços cruzados em X, como num abraço.' };
   function comAquecimento(lista) {
     var i = lista.findIndex(function (q) { return q.id === 'quadro'; }); if (i < 0) return lista;
     var corr = lista.slice(i + 1).filter(function (q) { return q.pose && !q.info; });
@@ -515,7 +542,64 @@
     { id: 'toss', nome: 'Toss parado', info: 14, pose: 'trofeu',
       fala: 'Por fim, o toss. No troféu, só o braço da bola se mexe: solte a bola na altura dos olhos, com o braço e o punho retos, sem agachar. Espere a bola parar lá no alto e só então bata, de baixo para cima. Toque em Tentativa para treinar assim.' }
   ];
-  var PROGRAMAS = { viks: comAquecimento(PASSOS_V), classico: comAquecimento(PASSOS) }, LISTA = PROGRAMAS.viks;
+
+  /* Programa PADRÃO (30/11/2026): "5 dicas do saque", do vídeo de referência escolhido pelo Jorge
+     (5 Awesome Serve Tips, dublado; no Google Drive "Dublagens (Claude)").
+     Medidas do troféu do profissional no vídeo (MediaPipe, mesmo cálculo do app): braço da bola a 12° da vertical,
+     mão da bola 41 cm acima do nariz, ombro da bola 14 cm mais alto, joelhos dobrados 73°. */
+  var PRO = { bolaVert: 12, bolaAcima: 0.41, incl: 0.14, joelho: 73 };
+  var CHAPEU = function (f) { return f.racCot > 145 && f.racAcima > 0.22; };                 // a mão passou por cima da cabeça, braço esticado
+  var EMBAIXO = function (f) { return f.racAcima < -0.25; };                                  // o braço já desceu depois do golpe
+  function xisOk(f) { var x = f.xis; return !!x && x.baixo.s > 0.12 && x.baixo.a > 0.45 && x.baixo.a < 1.7 && x.alto.a < 0.75 && x.alto.a > -0.6; }
+  function cueXis(f) {
+    var x = f.xis; if (!x) return { s: '⬇', t: 'Fique de costas, com os ombros e o quadril na imagem' };
+    if (x.baixo.s <= 0.12) return { s: '↙', e: 'O braço da raquete ficou do lado dele', t: 'Cruze o braço da raquete até o quadril do outro lado', k: 'xisR', v: x.baixo.s, a: 0.12 };
+    if (x.alto.a >= 0.75) return { s: '☝', e: 'A mão ' + maoBola() + ' está caída', t: 'Puxe a mão ' + maoBola() + ' para o peito, cruzando à frente', k: 'xisB', v: x.alto.a, a: 0.75 };
+    return { s: '✓', t: 'Braços em X!' };
+  }
+  var PASSOS_5 = [
+    { id: 'aberta', nome: 'Dica 1: raquete aberta', info: 18, emp: 'continental',
+      fala: 'Dica número um: comece com a raquete aberta. Na empunhadura continental, com a base do indicador na face dois do cabo, as cordas já olham para cima e para a esquerda, se você é destro, ou para a direita, se é canhoto. Os iniciantes começam com as cordas para baixo. Em vez de girar a mão, vire a raquete e segure do jeito de sempre. Toque em Conferir pela câmera, se quiser.' },
+    { id: 'quadro', nome: 'Corpo inteiro', pose: 'parado', fala: 'Fique a uns três ou quatro metros do celular, no meio da imagem, de corpo inteiro, com os pés aparecendo. Eu digo se precisa ir para a frente, para trás ou para o lado.',
+      ok: function (f, inteiro, e) { return e.ok; }, cue: function (f, inteiro, e) { return e.cue; } },
+    { id: 'chapeu', nome: 'Dica 2: o chapéu', pose: 'contato', reps: 6, a: ARMADO, b: CHAPEU, nomeA: 'cotovelo alto', nomeB: 'raquete por cima da cabeça',
+      raq: 'passa num círculo por cima da cabeça e derruba o chapéu que está à frente da testa. Se puder, use um chapéu de aniversário de verdade, sem bola.', raqCurta: 'Em círculo, por cima da cabeça.',
+      fala: 'Dica número dois: o chapéu. Imagine, ou ponha de verdade, um chapéu de aniversário bem à frente da testa. Do cotovelo alto, estique o braço e passe a raquete num círculo por cima da cabeça, para derrubar o chapéu. Se a raquete passar pelo lado, o chapéu não cai. É assim que se ganha velocidade.',
+      cueA: cueArmado, cueB: function (f) { var c = cueEsticado(f); return c.s === '✓' ? { s: '✓', t: 'Isso! Por cima da cabeça, derrube o chapéu' } : c; } },
+    { id: 'trofeuPro', nome: 'Troféu do profissional', pose: 'trofeu', segurar: 3, troca: true, raq: 'atrás, com a ponta para cima e a borda para a frente.',
+      fala: 'Agora o troféu do profissional do vídeo: braço da bola esticado apontando para o céu, a mão bem acima da cabeça, o ombro da bola mais alto que o da raquete, e o cotovelo da raquete dobrado. Segure três segundos.',
+      ok: function (f) { return f.bolaVert < 25 && f.bolaAcima > 0.2 && f.incl > 0.06 && f.racCot < 135; },
+      cue: function (f) {
+        if (f.bolaVert >= 25) return Q('⬆', 'Seu braço da bola está a ' + graus(f.bolaVert) + ' da vertical; no vídeo, ' + PRO.bolaVert, 'Aponte o braço da bola para o céu', f.bolaVert, 25, 'graus');
+        if (f.bolaAcima <= 0.2) return Q('☝', 'Sua mão ' + maoBola() + ' está ' + cmTxt(f.bolaAcima) + (f.bolaAcima < 0 ? ' abaixo' : ' acima') + ' do nariz; no vídeo, 41 centímetros acima', 'Suba mais a mão ' + maoBola(), f.bolaAcima, 0.2, 'cm');
+        if (f.incl <= 0.06) return Q('↗', 'Seus ombros estão quase nivelados; no vídeo, o ombro da bola fica 14 centímetros mais alto', 'Suba o ombro do braço da bola', f.incl, 0.06, 'cm');
+        return Q('↙', 'Seu braço da raquete está aberto, ' + graus(f.racCot), 'Dobre o cotovelo da raquete', f.racCot, 135, 'graus'); } },
+    { id: 'ladoErrado', nome: 'Dica 3: lado errado', pose: 'contato', reps: 6, a: ARMADO, b: ESTICADO, nomeA: 'cotovelo alto', nomeB: 'braço esticado, virou no último instante',
+      raq: 'sobe com as cordas viradas para baixo, como se fosse bater com o lado errado, a posição supinada. Só no último instante a mão vira para bater com as cordas: é a pronação. Quanto mais tarde virar, mais parecido com os profissionais.',
+      raqCurta: 'Cordas para baixo, vire só no fim.',
+      fala: 'Dica número três: bata com o lado errado da raquete. É só um exercício. A raquete sobe com as cordas viradas para baixo, e assim você sai da posição de garçom. No último instante, vire a mão para bater com as cordas. Não é mexer o punho por cima: é girar a raquete para dentro. Estique, vire no fim e volte ao cotovelo alto.',
+      cueA: cueArmado, cueB: function (f) { var c = cueEsticado(f); return c.s === '✓' ? { s: '✓', t: 'Isso! Vire só no último instante, e volte' } : c; } },
+    { id: 'contatoPro', nome: 'Contato do profissional', pose: 'contato', segurar: 1.5,
+      raq: 'no alto, com as cordas viradas para o quadrado de saque.',
+      fala: 'O contato do profissional: braço da raquete todo esticado, bem no alto, o ombro da raquete agora mais alto que o outro, e o braço da bola já descendo junto ao corpo. Segure um instante.',
+      ok: function (f) { return f.racCot > 150 && f.racAcima > 0.28 && f.incl < -0.03 && f.bolaAcima < -0.1; },
+      cue: function (f) {
+        if (!(f.racCot > 150 && f.racAcima > 0.28)) return cueEsticado(f);
+        if (f.incl >= -0.03) return Q('↗', 'Seus ombros estão nivelados', 'Suba o ombro da raquete: o outro desce', f.incl, -0.03, 'cm');
+        return Q('⬇', 'Sua mão ' + maoBola() + ' ainda está alta', 'Baixe o braço da bola junto ao corpo', f.bolaAcima, -0.1, 'cm'); } },
+    { id: 'direita', nome: 'Dica 4: balance para o lado', pose: 'contato', reps: 5, a: ESTICADO, b: EMBAIXO, nomeA: 'contato no alto', nomeB: 'braço desceu',
+      raq: 'balança para a direita, se você é destro (para a esquerda, se é canhoto), entre os postes, e não direto para o alvo. As cordas apontam para o quadrado e a bola vai para onde as cordas apontam.',
+      raqCurta: 'Balance para o lado, não para o alvo.',
+      fala: 'Dica número quatro: pare de balançar a raquete para o alvo. Com a empunhadura continental, o destro balança para a direita, e o canhoto para a esquerda, entre os postes. A bola não vai para onde você balança, e sim para onde as cordas apontam. Por isso ela entra no quadrado. Do contato no alto, balance para o lado e deixe o braço descer. Repita.',
+      cueA: function (f) { return cueEsticado(f); }, cueB: function (f) { return Q('⬇', 'Seu braço ainda está alto', 'Balance para o lado e deixe o braço descer', f.racAcima, -0.25, 'cm'); } },
+    { id: 'xis', nome: 'Dica 5: final em X', pose: 'xis', segurar: 2,
+      raq: 'termina do outro lado do corpo, perto do quadril, com a cabeça da raquete para baixo.',
+      fala: 'Dica número cinco: termine com os braços cruzados em X, como num abraço. Quando o braço da bola desce, puxe-o para o peito; o braço da raquete cruza até o quadril do outro lado. Assim o corpo não gira demais e o antebraço faz o trabalho. Como no vídeo, o celular filma por trás. Segure o X dois segundos.',
+      ok: xisOk, cue: function (f) { return xisOk(f) ? null : cueXis(f); } },
+    { id: 'completo5', nome: 'Saque completo', info: 14,
+      fala: 'Pronto: são as cinco dicas. Raquete aberta, derrubar o chapéu, lado errado e virar no fim, balançar para o lado e terminar em X. Agora toque em Tentativa e faça o saque inteiro jogando a bola. Filme por trás, como no vídeo, para ver o X no final.' }
+  ];
+  var PROGRAMAS = { cinco: comAquecimento(PASSOS_5), viks: comAquecimento(PASSOS_V), classico: comAquecimento(PASSOS) }, LISTA = PROGRAMAS.cinco;
   var passo = 0, desde = 0, ultimaDica = 0, okDesde = 0, ultimaFala = 0, ultimaCue = '', repN = 0, repFase = 'a', ultimoOk = 0, disseSegure = false, ultimoFalando = 0;
   var movHist = [], paradoDesde = 0;
   function atualizarParado(f, agora) {
@@ -534,7 +618,7 @@
   }
   function faltamTxt(n) { return n === 1 ? 'Falta uma, a última!' : 'Faltam ' + n + '.'; }
   function comecarGuia() {
-    LISTA = PROGRAMAS[cfg.post.prog || 'viks'] || PROGRAMAS.viks;
+    LISTA = PROGRAMAS[cfg.post.prog || 'cinco'] || PROGRAMAS.cinco;
     passo = 0; okDesde = 0; $('poPassoC').style.display = ''; mostrarPasso(); falar(falaDe(LISTA[0], 0)); ultimaFala = performance.now() / 1000;
     estado('🧭 Siga a voz. Primeiro uma volta só para conhecer as posições; depois eu corrijo cada uma. ⏭ pula um passo.');
   }
@@ -563,10 +647,29 @@
     var antes = LISTA[passo - 1]; mostrarPasso(); falar((antes.livre || antes.info ? '' : 'Isso! ') + falaDe(LISTA[passo], passo)); ultimaFala = agora;
   }
   function desenharIdeal(c, nome) {
+    if (nome === 'xis') return desenharXis(c);
     var g = c.getContext('2d'); g.fillStyle = '#0a1712'; g.fillRect(0, 0, c.width, c.height);
     var s = Math.min((c.height - 20) / 3.1, c.width / 1.7), esp = cfg.post.mao === 'e';
     g.fillStyle = '#0f3a2b'; g.fillRect(0, c.height - 14, c.width, 14);
     Boneco.desenhar(g, Boneco.chave(nome), { x: c.width / 2 + (esp ? 0.15 : -0.15) * s, y: c.height - 14, s: s, juntas: true, espelho: esp, bola: nome === 'solta' ? [0.27, 2.2] : null });
+  }
+  // final em X visto de costas: braço da raquete cruzado até o quadril do outro lado, a outra mão no peito
+  function desenharXis(c) {
+    var g = c.getContext('2d'), W = c.width, H = c.height, e = cfg.post.mao === 'e' ? -1 : 1;
+    g.fillStyle = '#0a1712'; g.fillRect(0, 0, W, H); g.fillStyle = '#0f3a2b'; g.fillRect(0, H - 14, W, 14);
+    var s = (H - 30) / 1.85, X = function (x) { return W / 2 + e * x * s; }, Y = function (y) { return H - 14 - y * s; };
+    function L(a, b, cor, lw) { g.strokeStyle = cor; g.lineWidth = lw; g.lineCap = 'round'; g.beginPath(); g.moveTo(X(a[0]), Y(a[1])); g.lineTo(X(b[0]), Y(b[1])); g.stroke(); }
+    var lw = Math.max(4, s * 0.06), c1 = '#eef5f1';
+    // de costas, para o destro: braço da raquete = direita da imagem, braço da bola = esquerda
+    var oR = [0.2, 1.42], oB = [-0.2, 1.42], qR = [0.12, 0.95], qB = [-0.12, 0.95];
+    L([0, 1.42], [0, 0.95], c1, lw * 1.3); L(oR, oB, c1, lw); L(qR, qB, c1, lw);
+    L(qR, [0.16, 0.5], c1, lw); L([0.16, 0.5], [0.18, 0.05], c1, lw); L(qB, [-0.16, 0.5], c1, lw); L([-0.16, 0.5], [-0.18, 0.05], c1, lw);
+    g.fillStyle = c1; g.beginPath(); g.arc(X(0), Y(1.6), s * 0.11, 0, 7); g.fill();
+    L(oB, [-0.12, 1.15], '#9db8ab', lw); L([-0.12, 1.15], [0.14, 1.3], '#9db8ab', lw);        // mão da bola no peito, cruzando
+    L(oR, [0.12, 1.12], '#facc15', lw); L([0.12, 1.12], [-0.22, 0.98], '#facc15', lw);         // braço da raquete cruzou até o quadril da bola
+    L([-0.22, 0.98], [-0.4, 0.62], '#facc15', lw * 0.6);
+    g.save(); g.translate(X(-0.48), Y(0.42)); g.rotate(e * 0.5); g.beginPath(); g.ellipse(0, 0, s * 0.11, s * 0.2, 0, 0, 7); g.strokeStyle = '#facc15'; g.lineWidth = lw * 0.55; g.stroke(); g.restore();
+    g.fillStyle = '#facc15'; g.font = 'bold ' + Math.round(s * 0.22) + 'px sans-serif'; g.textAlign = 'center'; g.fillText('X', W / 2 + e * W * 0.32, s * 0.3);
   }
   // acompanha a correção: compara a medida de agora com a da última fala, rumo à meta
   var cueRef = null, cueIni = null, tendencia = '';
@@ -877,6 +980,6 @@
     video.srcObject = null; video.src = URL.createObjectURL(f); video.muted = true; this.value = '';
     iniciar('arquivo');
   };
-  window.Postura = { giroMao: giroMao, iniciar: iniciar, parar: parar, medir: medir, hist: function () { return hist; }, analisar: analisar,
+  window.Postura = { irPassoId: function (id) { var k = LISTA.findIndex(function (q) { return q.id === id && !q.livre; }); if (k >= 0) irPasso(k); return k; }, passoAtual: function () { return LISTA[passo] && LISTA[passo].nome; }, giroMao: giroMao, iniciar: iniciar, parar: parar, medir: medir, hist: function () { return hist; }, analisar: analisar,
     usarVideo: function (url, m) { parar(); video.srcObject = null; video.src = url; video.muted = true; return iniciar(m === 'guiado' ? 'guiadoArquivo' : 'arquivo'); } };   // para testes
 })();
