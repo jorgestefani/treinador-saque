@@ -50,7 +50,7 @@
     '• Você fica de lado, como no saque, com o braço da raquete <b>esticado para cima</b>. A mão precisa aparecer grande e inteira.<br>' +
     '• Comece com a <b>mão aberta</b>: a palma faz o papel das cordas. Depois repita segurando a raquete (empunhadura continental).<br>' +
     '• Boa luz. Gire <b>devagar</b>: no saque de verdade o giro é rápido demais para a câmera.</div></details>' +
-    '<details style="margin-top:6px"><summary class="peq" style="color:#eef5f1">⚙️ Opções: <span id="prOpcResumo"></span></summary><div class="lado" style="margin-top:6px">' +
+    '<details open style="margin-top:6px"><summary class="peq" style="color:#eef5f1">⚙️ Opções: <span id="prOpcResumo"></span></summary><div class="lado" style="margin-top:6px">' +
     '<label>Você é<br><select id="prMao"><option value="d">Destro</option><option value="e">Canhoto</option></select></label>' +
     '<label>Celular<br><select id="prOnde"><option value="atras">Atrás de você (melhor)</option><option value="frente">À sua frente</option></select></label>' +
     '<label>Câmera<br><select id="prCam"><option value="environment">Traseira</option><option value="user">Frontal (você se vê)</option><option value="pc">Do computador</option></select></label></div></details>' +
@@ -139,8 +139,9 @@
       parar(); modo = m;
       await carregar();
       var cam = $('prCam').value, vc = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
-      if (cam !== 'pc') vc.facingMode = cam;
-      fluxo = await navigator.mediaDevices.getUserMedia({ video: vc, audio: false });
+      if (cam !== 'pc') vc.facingMode = { exact: cam };                             // exata: no iPhone a "ideal" às vezes abria a frontal
+      try { fluxo = await navigator.mediaDevices.getUserMedia({ video: vc, audio: false }); }
+      catch (e1) { if (cam === 'pc') throw e1; vc.facingMode = cam; fluxo = await navigator.mediaDevices.getUserMedia({ video: vc, audio: false }); }
       video.srcObject = fluxo;
       var esp = cam === 'user' || cam === 'pc'; video.style.transform = tela.style.transform = esp ? 'scaleX(-1)' : '';
       $('prPalcoC').style.display = ''; $('prParar').style.display = ''; xF.style.display = '';
